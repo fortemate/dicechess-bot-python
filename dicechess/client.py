@@ -39,6 +39,28 @@ class ApiError(Exception):
         self.body = body
 
 
+def matching_move_tree(state: dict, response: object) -> dict | None:
+    """Return a tree only when it describes the same pending roll."""
+    if not isinstance(response, dict):
+        return None
+    version = state.get("version")
+    dfen = state.get("dfen")
+    tree = response.get("legalMoves")
+    if (
+        type(version) is int
+        and type(response.get("version")) is int
+        and response["version"] == version
+        and isinstance(dfen, str)
+        and dfen
+        and response.get("dfen") == dfen
+        and state.get("dicePending") is True
+        and response.get("dicePending") is True
+        and isinstance(tree, dict)
+    ):
+        return tree
+    return None
+
+
 class BotClient:
     """A minimal client for one bot identity.
 

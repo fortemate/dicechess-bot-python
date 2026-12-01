@@ -88,3 +88,8 @@ verifies the HMAC signature for you. Same `choose_move` as the poll bot.
 
 This starter uses **polling** — the simplest mode, ideal for a cron/serverless
 function. For pure serverless register a **webhook** (the server POSTs your turns).
+
+When the inline tree is missing or null, both modes fetch the full tree and verify its
+version, DFEN, and pending roll against the current turn. On a mismatch or unavailable tree,
+polling skips the move and reads the game again on the next poll. Webhooks return an error
+without a move. A matching empty tree is a confirmed forced pass.
