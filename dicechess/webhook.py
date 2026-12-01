@@ -19,7 +19,7 @@ import time
 import urllib.request
 from typing import Any, Callable, Mapping
 
-from .client import DEFAULT_BASE_URL, USER_AGENT
+from .client import DEFAULT_BASE_URL, USER_AGENT, matching_move_tree
 
 SIGNATURE_HEADER = "X-DiceChess-Signature"
 TIMESTAMP_HEADER = "X-DiceChess-Timestamp"
@@ -71,12 +71,18 @@ def handle_delivery(
 
     state = envelope.get("state") or {}
     tree = state.get("legalMoves")
-    if tree is None:  # inline cap exceeded — fetch the full (public) tree
-        tree = _fetch_legal_moves(base_url, envelope["gameId"])
-    return 200, {"moves": choose_move(tree or {})}
+    if tree is None:
+        try:
+            response = _fetch_legal_moves(base_url, envelope["gameId"])
+        except (OSError, ValueError):
+            return 502, {"error": "move tree fetch failed"}
+        tree = matching_move_tree(state, response)
+    if not isinstance(tree, dict):
+        return 409, {"error": "no matching move tree for delivery"}
+    return 200, {"moves": choose_move(tree)}
 
 
-def _fetch_legal_moves(base_url: str, game_id: str) -> dict:
+def _fetch_legal_moves(base_url: str, game_id: str) -> object:
     req = urllib.request.Request(f"{base_url}/games/{game_id}/moves", headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=10) as resp:
-        return json.loads(resp.read().decode()).get("legalMoves") or {}
+        return json.load(resp)

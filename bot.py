@@ -27,6 +27,7 @@ import secrets
 import time
 
 from dicechess import BotClient, DEFAULT_BASE_URL
+from dicechess.client import matching_move_tree
 
 # Move choice is not security-sensitive; the OS-backed generator keeps static analysis quiet and
 # needs no seeding.
@@ -66,7 +67,23 @@ def play_turn(client: BotClient, game: dict, seeded: set[str]) -> None:
             log.debug("seed submit skipped for %s: %s", game_id, e)
         seeded.add(game_id)
 
-    tree = client.legal_moves(game_id).get("legalMoves") or {}
+    state = client.snapshot(game_id)
+    if (
+        type(game.get("version")) is not int
+        or type(state.get("version")) is not int
+        or state["version"] != game["version"]
+        or state.get("activeSeat") != game.get("seat")
+        or state.get("dicePending") is not True
+    ):
+        log.warning("game %s: pending state changed; retrying next poll", game_id[:8])
+        return
+
+    tree = state.get("legalMoves")
+    if tree is None:
+        tree = matching_move_tree(state, client.legal_moves(game_id))
+    if not isinstance(tree, dict):
+        log.warning("game %s: move tree unavailable; retrying next poll", game_id[:8])
+        return
     moves = choose_move(tree)
     if not moves:
         return  # forced pass — the server auto-passes
